@@ -2,6 +2,26 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import tmi from 'tmi.js';
+
+// --- TWITCH CONFIGURATION ---
+const twitchChannel = import.meta.env.VITE_TWITCH_CHANNEL;
+
+if (twitchChannel) {
+    const client = new tmi.Client({
+        channels: [twitchChannel]
+    });
+
+    client.connect().catch(console.error);
+
+    client.on('message', (channel, tags, message, self) => {
+        if (self) return;
+        const displayName = tags['display-name'] || tags['username'];
+        triggerReaction(`${displayName}: ${message}`);
+    });
+} else {
+    console.warn('Twitch channel not configured in .env file (VITE_TWITCH_CHANNEL). Chat features disabled.');
+}
 
 // --- SCENE SETUP ---
 const scene = new THREE.Scene();
