@@ -4,6 +4,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
+    "dev:solid": "vite --mode solid",
     "build": "vite build",
     "preview": "vite preview"
   },

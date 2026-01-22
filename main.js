@@ -1,22 +1,69 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 // --- SCENE SETUP ---
 const scene = new THREE.Scene();
-scene.background = null; 
+
+// Handle Background Mode (Transparent vs Solid)
+const bgColor = import.meta.env.VITE_BG_COLOR || 'transparent';
+const isTransparent = bgColor === 'transparent';
+
+if (isTransparent) {
+    scene.background = null; 
+} else {
+    scene.background = new THREE.Color(bgColor);
+    document.body.style.backgroundColor = bgColor;
+}
 
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.z = 5.5;
 
-const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+const renderer = new THREE.WebGLRenderer({ alpha: isTransparent, antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+// Important for bloom intensity
+renderer.toneMapping = THREE.ReinhardToneMapping;
+
+// CRITICAL FIX FOR TRANSPARENCY WITH COMPOSER
+if (isTransparent) {
+    renderer.setClearColor(0x000000, 0);
+}
+
 document.getElementById('canvas-container').appendChild(renderer.domElement);
 
+// --- POST PROCESSING (DEEP GLOW) ---
+const renderScene = new RenderPass(scene, camera);
+
+// FIX: Force Alpha Channel support in the Composer
+const renderTarget = new THREE.WebGLRenderTarget(
+    window.innerWidth, 
+    window.innerHeight, 
+    { 
+        minFilter: THREE.LinearFilter, 
+        magFilter: THREE.LinearFilter, 
+        format: THREE.RGBAFormat, // Critical for transparency
+        type: THREE.HalfFloatType, // Good for High Dynamic Range (HDR) bloom
+        stencilBuffer: false
+    }
+);
+
+const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    1.5,  // Strength
+    0.4,  // Radius
+    0.85  // Threshold
+);
+
+const composer = new EffectComposer(renderer, renderTarget);
+composer.addPass(renderScene);
+composer.addPass(bloomPass);
+
 // --- REACTION SYSTEM ---
-// Controls the "excitement" level of the AI
-let excitement = 0; // 0.0 (Calm) to 1.0 (Full Reaction)
+let excitement = 0; 
 
 // --- CORE OBJECTS ---
-
 const geometry = new THREE.IcosahedronGeometry(2, 2);
 const material = new THREE.MeshBasicMaterial({ 
     color: 0x00ffff, 
@@ -115,9 +162,7 @@ class Satellite {
     }
 
     update(time, reactionMult) {
-        // Boost speed based on reaction multiplier (excitement)
         const currentSpeed = this.baseSpeed * reactionMult;
-
         this.pivot.rotation.z += currentSpeed;
 
         const driftX = Math.sin(time * this.axisChangeRateX + this.timeOffset) * 0.003 * reactionMult;
@@ -160,25 +205,16 @@ const satellites = [
 
 
 // --- INTERACTION LOGIC ---
-
 function triggerReaction(text) {
-    // 1. Maximize excitement
     excitement = 1.0; 
-
-    // 2. Spawn HTML Floating Message
     const msgContainer = document.getElementById('messages-container');
     const msgEl = document.createElement('div');
     msgEl.className = 'chat-message';
     msgEl.innerText = text;
-    
-    // Random position offset so they don't stack perfectly
     const randomOffset = (Math.random() - 0.5) * 100;
     msgEl.style.marginTop = `${randomOffset}px`;
     msgEl.style.marginLeft = `${randomOffset}px`;
-
     msgContainer.appendChild(msgEl);
-
-    // Remove after animation (4s)
     setTimeout(() => {
         if(msgEl.parentNode) msgEl.parentNode.removeChild(msgEl);
     }, 4000);
@@ -189,41 +225,33 @@ function animate() {
     requestAnimationFrame(animate);
     const time = Date.now() * 0.001;
 
-    // Decay excitement slowly (returns to 0)
-    excitement *= 0.96; // Adjust this value to make the reaction last longer/shorter
-
-    // Calculate Dynamic Multipliers
-    // Speed: 1x when calm, up to 4x when excited
+    excitement *= 0.96; 
     const speedMult = 1 + (excitement * 5); 
     
-    // Color: Interploate from Cyan (0x00ffff) to White (0xffffff) or Orange (0xffaa00)
-    // We'll just boost brightness for now
+    // Dynamic Bloom Strength based on excitement
+    bloomPass.strength = 1.2 + (excitement * 2.5);
+
     if (excitement > 0.1) {
         core.material.color.setHex(0x00ffff);
-        core.material.opacity = 0.3 + (excitement * 0.5); // Pulse opacity
-        innerCore.material.color.setHSL(0.5 + (excitement * 0.1), 1, 0.5 + (excitement * 0.5)); // Shift towards blue-white
+        core.material.opacity = 0.3 + (excitement * 0.5);
+        innerCore.material.color.setHSL(0.5 + (excitement * 0.1), 1, 0.5 + (excitement * 0.5));
     } else {
         core.material.opacity = 0.3;
         innerCore.material.color.setHex(0x0088ff);
     }
 
-
-    // Core Animation (Accelerated by excitement)
     core.rotation.y += 0.002 * speedMult;
     core.rotation.z += 0.001 * speedMult;
     innerCore.rotation.y -= 0.005 * speedMult;
 
-    // Pulse core
-    const scale = 1 + Math.sin(time * 2) * 0.03 + (excitement * 0.2); // Pulse harder when excited
+    const scale = 1 + Math.sin(time * 2) * 0.03 + (excitement * 0.2);
     core.scale.set(scale, scale, scale);
 
-    // Particles rotation
     particlesMesh.rotation.y = time * 0.05 * speedMult;
-
-    // Update Satellites
     satellites.forEach(sat => sat.update(time, speedMult));
 
-    renderer.render(scene, camera);
+    // Use Composer instead of Renderer
+    composer.render();
 }
 
 // --- INPUT HANDLING ---
@@ -231,7 +259,6 @@ const input = document.getElementById('chat-input');
 const btn = document.getElementById('send-btn');
 const debugContainer = document.getElementById('debug-controls');
 
-// Send Message
 function handleSend() {
     const text = input.value.trim();
     if (text) {
@@ -245,19 +272,17 @@ input.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') handleSend();
 });
 
-// Toggle Menu
 window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'h') {
         debugContainer.classList.toggle('hidden');
     }
 });
 
-
-// Resize Handler
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 animate();
