@@ -271,7 +271,7 @@ function animate() {
     const scale = 1 + Math.sin(time * 2) * 0.03 + (excitement * 0.2);
     core.scale.set(scale, scale, scale);
 
-    particlesMesh.rotation.y = time * 0.05 * speedMult;
+    particlesMesh.rotation.y = time * 0.05;
     satellites.forEach(sat => sat.update(time, speedMult));
 
     // Use Composer instead of Renderer
