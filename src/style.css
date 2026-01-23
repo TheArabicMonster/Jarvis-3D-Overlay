@@ -1,0 +1,10 @@
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: transparent; /* Vital for OBS overlay */
+}
+
+canvas {
+  display: block;
+}
