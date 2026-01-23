@@ -94,6 +94,7 @@ const material = new THREE.MeshBasicMaterial({
 const core = new THREE.Mesh(geometry, material);
 scene.add(core);
 
+// 2. Inner Solid Core (RESTORED STANDARD VERSION)
 const innerGeometry = new THREE.IcosahedronGeometry(1.2, 1);
 const innerMaterial = new THREE.MeshBasicMaterial({
     color: 0x0088ff,
@@ -254,16 +255,19 @@ function animate() {
     if (excitement > 0.1) {
         core.material.color.setHex(0x00ffff);
         core.material.opacity = 0.3 + (excitement * 0.5);
+        // RESTORED: Standard Material color manipulation
         innerCore.material.color.setHSL(0.5 + (excitement * 0.1), 1, 0.5 + (excitement * 0.5));
     } else {
         core.material.opacity = 0.3;
         innerCore.material.color.setHex(0x0088ff);
     }
 
+    // Core Animation (Accelerated by excitement)
     core.rotation.y += 0.002 * speedMult;
     core.rotation.z += 0.001 * speedMult;
     innerCore.rotation.y -= 0.005 * speedMult;
 
+    // Pulse core
     const scale = 1 + Math.sin(time * 2) * 0.03 + (excitement * 0.2);
     core.scale.set(scale, scale, scale);
 
